@@ -1,5 +1,6 @@
 (ns aoc.main
   "Runs the puzzles: each part against its examples first, then the real input.
+  Every function named part1 or part1-<suffix> runs, and they must all agree (likewise part2).
 
   bb -m aoc.main run [DAY]          one day; the latest one without DAY
   bb -m aoc.main test               examples of every day, exits 1 on a mismatch
@@ -25,56 +26,101 @@
   [s]
   (-> s (str/replace #"\A\n" "") (str/replace #"\n+\z" "")))
 
+(defn- variants
+  "Every public function named part1 or part1-<suffix> (likewise part2), part1 itself first.
+  Returns [[name f] ...]."
+  [ns-sym part]
+  (let [re (re-pattern (str "^" (name part) "(-.+)?$"))]
+    (->> (ns-publics ns-sym)
+         (filter (fn [[sym v]] (and (re-matches re (name sym)) (fn? @v))))
+         (map (fn [[sym v]] [(name sym) @v]))
+         (sort-by (fn [[n]] [(not= n (name part)) n])))))
+
 (defn- load-day [day]
   (let [ns-sym (symbol (str "aoc.day" (dd day)))]
     (require ns-sym :reload)
     {:examples (some-> (ns-resolve ns-sym 'examples) deref)
-     :fns (into {} (keep (fn [p] (some->> (ns-resolve ns-sym (symbol (name p))) (vector p)))) parts)}))
+     :fns (into {} (keep (fn [p] (some->> (seq (variants ns-sym p)) (vector p)))) parts)}))
 
 (defn- timed [f input]
   (let [t0 (System/nanoTime)
         result (f input)]
     [result (/ (- (System/nanoTime) t0) 1e6)]))
 
+(defn- run-all
+  "Runs every variant on input. Returns [[name result ms] ...]."
+  [vs input]
+  (mapv (fn [[n f]] (into [n] (timed f input))) vs))
+
+(defn- agreed
+  "The answer every solved variant gives, as a string (so 6 and 6N match);
+  :disagree when they differ; nil when none is solved."
+  [results]
+  (let [answers (distinct (keep (fn [[_ r]] (some-> r str)) results))]
+    (case (count answers)
+      0 nil
+      1 (first answers)
+      :disagree)))
+
+(defn- timings [results]
+  (if (= 1 (count results))
+    (format "(%.1f ms)" (nth (first results) 2))
+    (str "(" (str/join " · " (for [[n r ms] results]
+                               (if (nil? r) (str n " unsolved") (format "%s %.1f ms" n ms))))
+         ")")))
+
+(defn- answers [results]
+  (str/join " · " (for [[n r] results :when (some? r)] (str n " → " r))))
+
 (defn- run-examples
   "Prints each example that has an answer for part. Returns :pass, :fail or :unsolved."
-  [part f examples]
+  [part vs examples]
   (let [cases (keep-indexed (fn [i ex] (when (some? (get ex part)) [(inc i) ex])) examples)
-        results (for [[i ex] cases]
-                  (let [want (get ex part)
-                        [got ms] (timed f (normalize (:input ex)))]
-                    (cond
-                      (nil? got) (do (println (format "  example %d  · unsolved" i)) :unsolved)
-                      (= (str got) (str want)) (do (println (format "  example %d  ✓ %s  (%.1f ms)" i got ms)) :pass)
-                      :else (do (println (format "  example %d  ✗ got %s, want %s" i got want)) :fail))))
-        results (doall results)]
+        statuses (doall
+                  (for [[i ex] cases]
+                    (let [want (str (get ex part))
+                          results (run-all vs (normalize (:input ex)))
+                          got (agreed results)
+                          label (format "  example %d  " i)]
+                      (cond
+                        (nil? got) (do (println (str label "· unsolved")) :unsolved)
+                        (= :disagree got) (do (println (str label "✗ versions disagree: " (answers results) "; want " want)) :fail)
+                        (= got want) (do (println (str label "✓ " got "  " (timings results))) :pass)
+                        :else (do (println (str label "✗ got " got ", want " want)) :fail)))))]
     (when (empty? cases) (println "  example    · none with an answer"))
-    (cond (some #{:fail} results) :fail
-          (some #{:unsolved} results) :unsolved
+    (cond (some #{:fail} statuses) :fail
+          (some #{:unsolved} statuses) :unsolved
           :else :pass)))
 
+(defn- run-input
+  "Runs every variant on the real input and prints the answer they agree on. Returns false if they disagree."
+  [vs input]
+  (let [results (run-all vs input)
+        got (agreed results)]
+    (cond
+      (nil? got) (do (println "  input      · unsolved") true)
+      (= :disagree got) (do (println (str "  input      ✗ versions disagree: " (answers results))) false)
+      :else (do (println (str "  input      " got "  " (timings results))) true))))
+
 (defn- run-day
-  "Runs a day's parts. With examples-only, skips the real input. Returns true unless an example failed."
+  "Runs a day's parts. With examples-only, skips the real input.
+  Returns one boolean per part: false if an example failed or versions disagreed."
   [day & {:keys [examples-only]}]
   (let [{:keys [examples fns]} (load-day day)
         input (when (fs/exists? (input-path day)) (normalize (slurp (input-path day))))]
     (println (str "Day " day))
     (doall
      (for [part parts
-           :let [f (get fns part)]
-           :when f]
+           :let [vs (get fns part)]
+           :when vs]
        (do
-         (println (name part))
-         (let [status (run-examples part f examples)]
+         (println (str (name part) (when (next vs) (str "  (" (str/join ", " (map first vs)) ")"))))
+         (let [status (run-examples part vs examples)]
            (cond
-             (= :fail status) (println "  input      · skipped: fix the examples first")
-             examples-only nil
-             (nil? input) (println (str "  input      · missing " (input-path day)))
-             :else (let [[got ms] (timed f input)]
-                     (if (nil? got)
-                       (println "  input      · unsolved")
-                       (println (format "  input      %s  (%.1f ms)" got ms)))))
-           (not= :fail status)))))))
+             (= :fail status) (do (println "  input      · skipped: fix the examples first") false)
+             examples-only true
+             (nil? input) (do (println (str "  input      · missing " (input-path day))) true)
+             :else (run-input vs input))))))))
 
 (defn- run [day]
   (let [day (or day (last (days)))]
