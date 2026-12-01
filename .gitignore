@@ -1,0 +1,4 @@
+# AoC asks that puzzle inputs not be shared publicly
+inputs/
+.clj-kondo/.cache/
+.cpcache/
