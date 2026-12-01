@@ -7,10 +7,25 @@
 (defn part1
   "Product of the three IDs that appear most often in the list.
   Takes the input as a string, trailing newlines trimmed. Return nil while unsolved."
-  [_input]
-  nil)
+  [input]
+  (->> input
+       str/split-lines
+       (mapv parse-long)
+       (reduce
+        (fn [acc v] (update acc v (fnil inc 0)))
+        {})
+       (sort-by val >)
+       (take 3)
+       (map first)
+       (reduce * 1)))
 
-(defn part2
+(def part2
   "Takes the input as a string, trailing newlines trimmed. Return nil while unsolved."
-  [_input]
-  nil)
+  #(->> %
+        str/split-lines
+        (mapv parse-long)
+        frequencies
+        (sort-by val <)
+        (take 3)
+        (map first)
+        (apply *)))
