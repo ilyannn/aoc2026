@@ -1,11 +1,14 @@
 (ns aoc.main
   "Runs the puzzles: each part against its examples first, then the real input.
   Every function named part1 or part1-<suffix> runs, and they must all agree (likewise part2).
+  Examples live in examples/dayNN.edn and inputs in inputs/dayNN.txt; neither is committed,
+  since Advent of Code asks that puzzle text and inputs not be published.
 
   bb -m aoc.main run [DAY]          one day; the latest one without DAY
   bb -m aoc.main test               examples of every day, exits 1 on a mismatch
   bb -m aoc.main new DAY [INPUT]    new day from the template, copying INPUT if given"
   (:require [babashka.fs :as fs]
+            [clojure.edn :as edn]
             [clojure.string :as str]))
 
 (def ^:private parts [:part1 :part2])
@@ -13,6 +16,14 @@
 (defn- dd [day] (format "%02d" day))
 (defn- source-path [day] (str "src/aoc/day" (dd day) ".clj"))
 (defn- input-path [day] (str "inputs/day" (dd day) ".txt"))
+(defn- examples-path [day] (str "examples/day" (dd day) ".edn"))
+
+(def ^:private examples-stub
+  ";; Examples from the puzzle text, each with the answers it gives.
+;; Add :part2 to an example once part 2 unlocks.
+[{:input \"\"
+  :part1 nil}]
+")
 
 (defn- days
   "Day numbers that have a source file, ascending."
@@ -39,7 +50,7 @@
 (defn- load-day [day]
   (let [ns-sym (symbol (str "aoc.day" (dd day)))]
     (require ns-sym :reload)
-    {:examples (some-> (ns-resolve ns-sym 'examples) deref)
+    {:examples (when (fs/exists? (examples-path day)) (edn/read-string (slurp (examples-path day))))
      :fns (into {} (keep (fn [p] (some->> (seq (variants ns-sym p)) (vector p)))) parts)}))
 
 (defn- timed [f input]
@@ -142,6 +153,10 @@
                         (str/replace "{{DD}}" (dd day))
                         (str/replace "{{DAY}}" (str day))))
           (println (str "Created " src))))
+    (when-not (fs/exists? (examples-path day))
+      (fs/create-dirs "examples")
+      (spit (examples-path day) examples-stub)
+      (println (str "Created " (examples-path day) ": paste the puzzle's examples there")))
     (when input
       (fs/create-dirs "inputs")
       (fs/copy input (input-path day) {:replace-existing true})

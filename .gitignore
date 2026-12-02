@@ -1,5 +1,6 @@
-# AoC asks that puzzle inputs not be shared publicly
+# Advent of Code asks that puzzle text and inputs not be published
 inputs/
+examples/
 .clj-kondo/.cache/
 .cpcache/
 
