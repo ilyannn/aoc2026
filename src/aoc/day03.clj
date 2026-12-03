@@ -11,7 +11,7 @@
 (defn part1
   "Number of grid-aligned squares with a tree at all four corners."
   [input]
-  (let [grid (u/grid input)]                                               ; Visualize [0 0] as left top corner
+  (let [grid (u/grid input)]                                                ; Visualize [0 0] as left top corner
     (count (for [[top top-row] (map-indexed vector grid)                    ; Iterate over top rows
                  [size btm-row] (rest (map-indexed vector (drop top grid))) ; Iterate over bottom rows
                  corners (map vector top-row btm-row (drop size top-row) (drop size btm-row))
@@ -27,7 +27,7 @@
                  corner-2 trees                               ; Iterate over the second tree
                  :let [[delta-r delta-c] (mapv - corner-2 corner-1)]
                  :when (and (<= 0 delta-r) (< 0 delta-c))     ; Make sure we got two trees oriented correctly
-                 :let [rotated [delta-c (- delta-r)]]      ; Rotate by 90 degrees
+                 :let [rotated [delta-c (- delta-r)]]         ; Rotate by 90 degrees
                  :let [corner-3 (mapv + corner-2 rotated)]    ; Compute the third square corner
                  :when (tree? (get-in grid corner-3))         ; Is the tree actually there?
                  :let [corner-4 (mapv + corner-1 rotated)]    ; Compute the fourth square corner
@@ -45,6 +45,6 @@
                  corner-2 tree-set                                         ; Iterate over the second tree
                  :let [[delta-r delta-c] (mapv - corner-2 corner-1)]       ; Compute the first edge
                  :when (and (<= 0 delta-r) (< 0 delta-c))                  ; Make sure we got the first edge oriented correctly
-                 :let [shift (partial mapv + [delta-c (- delta-r)])]    ; Define a helper to find other corners
+                 :let [shift (partial mapv + [delta-c (- delta-r)])]       ; Define a helper to find other corners
                  :when (every? (comp tree-set shift) [corner-1 corner-2])] ; Do other corners contain trees?
              [corner-1 corner-2]))))
