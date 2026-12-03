@@ -39,7 +39,7 @@
   [input]
   (let [tree-set (set (for [[r row] (map-indexed vector (str/split-lines input))
                             [c value] (map-indexed vector row)
-                            :when (tree? value)]
+                            :when (= value \#)]
                         [r c]))]                                           ; Collect tree coordinates into a set
     (count (for [corner-1 tree-set                                         ; Iterate over the first tree
                  corner-2 tree-set                                         ; Iterate over the second tree
