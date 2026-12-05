@@ -3,6 +3,8 @@
   (:require [clojure.set :as set]
             [clojure.string :as str]))
 
+(def MAX-DISPLAY 9999)
+
 (defn make-button-fn
   "Prepare a regular number operator to be passed as factory for button functions"
   [op]
@@ -25,8 +27,6 @@
     #"(\d+)->(\d+)" :>> (make-button-fn (string-arguments-and-result str/replace))
     #"\*(\d+)"      :>> (make-button-fn *)
     #"\/(\d+)"      :>> (make-button-fn quot)))
-
-(def MAX-DISPLAY 9999)
 
 (defn solve
   "Find the sum of numbers that can be reached using a specified condition"
