@@ -53,15 +53,16 @@
     {:examples (when (fs/exists? (examples-path day)) (edn/read-string (slurp (examples-path day))))
      :fns (into {} (keep (fn [p] (some->> (seq (variants ns-sym p)) (vector p)))) parts)}))
 
-(defn- timed [f input]
+(defn- timed [f args]
   (let [t0 (System/nanoTime)
-        result (f input)]
+        result (apply f args)]
     [result (/ (- (System/nanoTime) t0) 1e6)]))
 
 (defn- run-all
-  "Runs every variant on input. Returns [[name result ms] ...]."
-  [vs input]
-  (mapv (fn [[n f]] (into [n] (timed f input))) vs))
+  "Runs every variant on the input, and on the example's :args as a second argument
+  if given. Returns [[name result ms] ...]."
+  [vs input & args]
+  (mapv (fn [[n f]] (into [n] (timed f (cons input args)))) vs))
 
 (defn- agreed
   "The answer every solved variant gives, as a string (so 6 and 6N match);
@@ -90,7 +91,7 @@
         statuses (doall
                   (for [[i ex] cases]
                     (let [want (str (get ex part))
-                          results (run-all vs (normalize (:input ex)))
+                          results (apply run-all vs (normalize (:input ex)) (when (contains? ex :args) [(:args ex)]))
                           got (agreed results)
                           label (format "  example %d  " i)]
                       (cond

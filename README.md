@@ -41,5 +41,10 @@ input and copy that day's examples from the puzzle page into `examples/dayNN.edn
 
 ```clojure
 [{:input "..." :part1 42}
- {:input "..." :part2 7}]
+ {:input "..." :part2 7}
+ {:input "..." :args {:target 7} :part2 "12,22"}]
 ```
+
+When a puzzle's example uses different settings from the real puzzle, put them in
+`:args`: that example then calls the part with them as a second argument, and the real
+input calls it with the input alone.
