@@ -71,10 +71,10 @@
   [point1 point2]
   (->> (mapv - point1 point2) (mapv abs) (apply +)))                    ; Sum of absolute values of the coordinate differences
 
-(defn part2
+(defn part2-v1
   "Coordinates \"x,y\" of the target light once the anchor lights sit at their coordinates"
-  ([input] (part2 input {:anchors {1 [47 30], 2 [29 59], 3 [56 35]}
-                         :target  2026}))
+  ([input] (part2-v1 input {:anchors {1 [47 30], 2 [29 59], 3 [56 35]}
+                            :target  2026}))
   ([input {:keys [anchors target]}]
    (let [graph (build-graph input)
          corners (find-corners graph)
@@ -142,3 +142,44 @@
                                 (permutations corners-id-list))))
          _assert-single-solution (assert (= 1 (count all-solutions)))]  ; They must all agree on one answer
      (->> all-solutions first (str/join ",")))))                        ; Format it as x,y
+
+;; part2-v2 came from Claude Code's review of part2-v1: give every light grid coordinates
+;; from two corners, then try the 8 ways to lay the grid on the plane.
+
+(defn distances-from
+  "Walking distance from start to every light"
+  [graph start]
+  (into {} (for [[steps layer] (map-indexed vector (take-while seq (walk-graph graph #{start})))
+                 light layer]
+             [light steps])))
+
+(def orientations
+  "The 8 ways to lay the grid on the plane: rotations and flips"
+  (for [swap? [false true], sx [1 -1], sy [1 -1]]
+    (fn [[r c]] (let [[a b] (if swap? [c r] [r c])] [(* sx a) (* sy b)]))))
+
+(defn part2-v2
+  "Coordinates \"x,y\" of the target light once the anchor lights sit at their coordinates"
+  ([input] (part2-v2 input {:anchors {1 [47 30], 2 [29 59], 3 [56 35]}
+                            :target  2026}))
+  ([input {:keys [anchors target]}]
+   (let [graph       (build-graph input)
+         side        (dec (Math/round (Math/sqrt (count graph))))       ; Steps along one edge of the grid
+         [corner & others] (vec (find-corners graph))                   ; Call any corner row 0, column 0,
+         from-corner (distances-from graph corner)
+         next-corner (first (filter #(= side (from-corner %)) others))  ;   and a corner one edge away row 0, column side
+         from-next   (distances-from graph next-corner)
+         grid        (fn [light]                                        ; A light at row r, column c is r + c steps
+                       (let [c (quot (+ (- (from-corner light)          ;   from the first corner and r + side - c
+                                           (from-next light))           ;   from the second, which gives c and then r
+                                        side)
+                                     2)]
+                         [(- (from-corner light) c) c]))
+         place       (first (for [orient orientations                   ; Try each rotation and flip of the grid:
+                                  :let [[a & _] (keys anchors)          ;   shift it so one anchor lands on its spot
+                                        offset (mapv - (anchors a) (orient (grid a)))
+                                        place #(mapv + offset (orient (grid %)))]
+                                  :when (every? #(= (anchors %) (place %)) ;   and keep it if every anchor does
+                                                (keys anchors))]
+                              place))]
+     (str/join "," (place target)))))                                   ; Place the target the same way
