@@ -23,7 +23,7 @@ Tools are pinned in `.tool-versions`; install them with [mise](https://mise.jdx.
 mise install
 just hooks                     # pre-push hook runs `just check`
 just new 3 ~/Downloads/input.txt   # src/aoc/day03.clj, examples/day03.edn, inputs/day03.txt
-just run                       # latest day: examples first, then the real input
+just run                       # latest day: examples, the real input, then its tests
 just check                     # lint + every day's examples
 ```
 
@@ -31,6 +31,9 @@ Each day is one namespace with a `part1` and a `part2` function that take the in
 a string. Every function named `part1` or `part1-<anything>` runs (likewise `part2`),
 and they must all give the same answer. The real input is skipped until all examples
 pass.
+
+`just run N` also runs day N's tests: any `deftest` in `src/aoc/dayNN.clj` (my own
+checks) and in `test/aoc/dayNN_test.clj` (tests Claude wrote), when that file exists.
 
 ## Not included
 

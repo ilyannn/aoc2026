@@ -4,12 +4,13 @@
   Examples live in examples/dayNN.edn and inputs in inputs/dayNN.txt; neither is committed,
   since Advent of Code asks that puzzle text and inputs not be published.
 
-  bb -m aoc.main run [DAY]          one day; the latest one without DAY
+  bb -m aoc.main run [DAY]          one day, then its deftests; the latest day without DAY
   bb -m aoc.main test               examples of every day, exits 1 on a mismatch
   bb -m aoc.main new DAY [INPUT]    new day from the template, copying INPUT if given"
   (:require [babashka.fs :as fs]
             [clojure.edn :as edn]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [clojure.test :as t]))
 
 (def ^:private parts [:part1 :part2])
 
@@ -17,6 +18,7 @@
 (defn- source-path [day] (str "src/aoc/day" (dd day) ".clj"))
 (defn- input-path [day] (str "inputs/day" (dd day) ".txt"))
 (defn- examples-path [day] (str "examples/day" (dd day) ".edn"))
+(defn- test-path [day] (str "test/aoc/day" (dd day) "_test.clj"))
 
 (def ^:private examples-stub
   ";; Examples from the puzzle text, each with the answers it gives.
@@ -134,13 +136,42 @@
              (nil? input) (do (println (str "  input      · missing " (input-path day))) true)
              :else (run-input vs input))))))))
 
+(defn- plural [n word] (str n " " word (when (not= 1 n) "s")))
+
+(defn- run-test-file
+  "Runs one namespace's deftests and prints one line for its file, plus clojure.test's report
+  on a failure. Returns false if a test failed."
+  [ns-sym path width]
+  (let [report (java.io.StringWriter.)
+        {:keys [test pass fail error]} (binding [t/*test-out* report] (t/run-tests ns-sym))
+        label (str "  " (format (str "%-" width "s") path) "  ")]
+    (cond
+      (zero? test) (do (println (str label "· none")) true)
+      (zero? (+ fail error)) (do (println (str label "✓ " (plural test "test") ", " (plural pass "assertion"))) true)
+      :else (do (print (str/replace (str report) #"(?m)^(?!$)" "    "))
+                (println (str label "✗ " fail " failed, " (plural error "error") " of " (plural test "test")))
+                false))))
+
+(defn- run-unit-tests
+  "Runs the deftests in the day's source file and in test/aoc/dayNN_test.clj if it exists,
+  one line per file. Returns false if a test failed."
+  [day]
+  (let [files (cond-> [[(symbol (str "aoc.day" (dd day))) (source-path day)]]
+                (fs/exists? (test-path day)) (conj [(symbol (str "aoc.day" (dd day) "-test")) (test-path day)]))
+        width (apply max (map (comp count second) files))]
+    (doseq [[ns-sym _] (rest files)] (require ns-sym :reload))
+    (println "tests")
+    (every? true? (doall (for [[ns-sym path] files] (run-test-file ns-sym path width))))))
+
 (defn- run [day]
   (let [day (or day (last (days)))]
     (when-not (and day (fs/exists? (source-path day)))
       (binding [*out* *err*] (println (str "No " (source-path (or day 1)) ". Create it with: just new " (or day 1))))
       (System/exit 1))
-    (when-not (every? true? (run-day day))
-      (System/exit 1))))
+    (let [parts-ok (every? true? (run-day day))
+          tests-ok (run-unit-tests day)]
+      (when-not (and parts-ok tests-ok)
+        (System/exit 1)))))
 
 (defn- test-all []
   (let [ok (every? true? (mapcat #(run-day % :examples-only true) (days)))]
